@@ -372,6 +372,7 @@
     const TOTAL_TARGET_HOURS = 20;
     const RANKS = ['レベル１', 'レベル２', 'レベル３', 'レベル４', 'クルーリーダー', 'SM'];
     const TRAINER_RANKS = ['レベル４', 'クルーリーダー', 'SM'];
+    const PLAN_TRAINER_RANKS = ['レベル３', 'レベル４', 'クルーリーダー', 'SM'];
     const STATUS_OPTIONS = ['未着手', '説明済み', '実践済み', 'アイドルタイム', 'ピークタイム'];
 
     const DEFAULT_STATE = {
@@ -679,7 +680,7 @@
 
     function renderParentListView() {
       const trainees = getTrainableUsers();
-      const trainers = (state.trainees || []).filter(t => TRAINER_RANKS.includes(t.rank));
+      const trainers = (state.trainees || []).filter(t => PLAN_TRAINER_RANKS.includes(t.rank));
       const dateInput = document.getElementById('plan-date');
       if (dateInput && !dateInput.value) dateInput.value = getTomorrowStr();
       const planTrainerEl = document.getElementById('plan-trainer');
@@ -1030,9 +1031,11 @@
       document.getElementById('child-progress-bar').style.width = `${prog.percent}%`;
 
       const msg = getUpcomingPlanMessage(trainee.id);
+      const trainerMsg = getUpcomingTrainerMessage(trainee.name);
       const banner = document.getElementById('child-announcement-banner');
-      if (msg) {
-        banner.textContent = msg;
+      const bannerTexts = [msg, trainerMsg].filter(Boolean);
+      if (bannerTexts.length > 0) {
+        banner.innerHTML = bannerTexts.map(t => `<p>${t}</p>`).join('');
         banner.classList.remove('hidden');
       } else {
         banner.classList.add('hidden');
@@ -1093,8 +1096,33 @@
         `}
       </div>`;
 
+      // 自分がトレーナーとして担当した予定（SMからのFB閲覧用）
+      const assignedPlans = (state.trainingPlans || [])
+        .filter(p => (p.trainer || '').trim() === (trainee.name || '').trim())
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const assignedPlansHtml = assignedPlans.length === 0 ? '' : `
+        <div class="bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 space-y-3">
+          <h3 class="text-sm font-bold text-indigo-900">🧑‍🏫 担当したトレーニング予定・SMからのFB</h3>
+          <div class="space-y-2.5">
+            ${assignedPlans.map(p => {
+              const target = (state.trainees || []).find(t => t.id === p.traineeId);
+              const pCat = getCategoryMeta(p.category);
+              return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-slate-700">📅 ${p.date}</span>
+                  <span class="px-2 py-0.5 rounded-md font-bold border ${pCat.color}">${pCat.label}</span>
+                  <span class="font-semibold text-slate-800">対象：${target ? target.name : '不明'}</span>
+                  ${p.title ? `<span class="text-slate-500">（${p.title}）</span>` : ''}
+                </div>
+                ${p.smFeedback ? `<div class="bg-indigo-50 border border-indigo-200 rounded-lg p-2.5 text-indigo-900"><span class="font-bold">SMからのFB：</span>${p.smFeedback}</div>` : `<p class="text-slate-400 text-[11px]">SMからのフィードバックはまだありません。</p>`}
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
       const container = document.getElementById('child-items-container');
-      container.innerHTML = plansHtml + itemsHtml;
+      container.innerHTML = plansHtml + itemsHtml + assignedPlansHtml;
       container.querySelectorAll('[data-save-child-plan]').forEach(btn => {
         btn.addEventListener('click', async () => {
           const card = btn.closest('[data-child-plan]');
